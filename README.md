@@ -4,7 +4,7 @@
 
 ### Audit Bot: Analyse von Telegram- und YouTube-Kanälen
 
-Telegram-Bot in Python, der öffentliche Kanäle prüft und Hinweise auf künstliche Reichweite gibt. Entwickelt mit KI-Unterstützung. Die Bot-Antworten sind auf Russisch.
+Telegram-Bot in Python, der öffentliche Kanäle prüft und Hinweise auf künstliche Reichweite gibt. Entwickelt mit KI-Unterstützung. Der Bot antwortet auf Deutsch, Englisch oder Russisch, je nach Spracheinstellung in Telegram.
 
 ### Funktionen
 - **Telegram:** Abonnenten, durchschnittliche Aufrufe der letzten 30 Beiträge, ERR, Reaktionsrate, Gesamtbewertung
@@ -27,7 +27,7 @@ Python, asyncio, aiogram 3, Telethon, aiohttp, YouTube Data API v3
 
 ### Audit Bot: Telegram and YouTube channel analysis
 
-A Telegram bot written in Python that checks public channels for signs of artificial reach. Built with AI assistance. The bot replies in Russian.
+A Telegram bot written in Python that checks public channels for signs of artificial reach. Built with AI assistance. The bot replies in German, English or Russian, based on your Telegram language.
 
 ### Features
 - **Telegram:** subscribers, average views of the last 30 posts, ERR, reaction rate, overall rating

@@ -11,9 +11,10 @@ from aiogram.client.default import DefaultBotProperties
 from telethon import TelegramClient
 from telethon.tl.functions.channels import GetFullChannelRequest
 
+from texts import set_lang, t
 from config import BOT_TOKEN, API_ID, API_HASH, YOUTUBE_API_KEY
 
-# --- Патч IPv4 для Termux ---
+# --- IPv4 patch for Termux ---
 _orig_connector = aiohttp.TCPConnector
 
 
@@ -24,7 +25,7 @@ class IPv4Connector(_orig_connector):
 
 
 aiohttp.TCPConnector = IPv4Connector
-# --- Конец патча ---
+# --- End of patch ---
 
 
 logging.basicConfig(
@@ -41,7 +42,7 @@ tg_client = TelegramClient('audit_session', API_ID, API_HASH)
 
 
 
-# --- Вспомогательные функции ---
+# --- Helpers ---
 def escape_md(text: str) -> str:
     chars = ['_', '*', '[', ']', '(', ')', '~', '`', '>', '#', '+', '-', '=', '|', '{', '}', '.', '!']
     for ch in chars:
@@ -51,65 +52,65 @@ def escape_md(text: str) -> str:
 
 def analyze_night_activity(views_by_hour: dict) -> tuple:
     if not views_by_hour:
-        return None, "нет данных"
+        return None, t("no_data")
     total = sum(views_by_hour.values())
     if total == 0:
-        return None, "нет просмотров"
+        return None, t("no_views")
     night_views = sum(v for h, v in views_by_hour.items() if 2 <= h <= 6)
     night_share = (night_views / total) * 100
     if night_share > 15:
-        verdict = "⚠️ высокая ночная активность — возможна накрутка"
+        verdict = t("night_high")
     elif night_share > 8:
-        verdict = "🟡 умеренная ночная активность"
+        verdict = t("night_mid")
     else:
-        verdict = "✅ нормальная ночная активность"
+        verdict = t("night_ok")
     return night_share, verdict
 
 
 def get_err_verdict(err: float, subscribers: int) -> str:
-    """Динамические пороги ERR в зависимости от размера канала."""
+    """ERR thresholds depend on channel size."""
     if subscribers < 1000:
         if err < 5.0:
-            return "⚠️ КРИТИЧЕСКИЙ РИСК: очень низкая вовлечённость."
+            return "err_critical"
         elif err < 15.0:
-            return "🟡 СРЕДНИЙ РИСК: вовлечённость ниже нормы."
+            return "err_medium"
         elif err > 60.0:
-            return "⚠️ АНОМАЛЬНО ВЫСОКИЙ ERR: возможна накрутка."
+            return "err_high"
         else:
-            return "✅ ХОРОШИЙ ПОКАЗАТЕЛЬ: вовлечённость в норме."
+            return "err_ok"
 
     elif subscribers < 10000:
         if err < 2.0:
-            return "⚠️ КРИТИЧЕСКИЙ РИСК: очень низкая вовлечённость."
+            return "err_critical"
         elif err < 5.0:
-            return "🟡 СРЕДНИЙ РИСК: вовлечённость ниже нормы."
+            return "err_medium"
         elif err > 35.0:
-            return "⚠️ АНОМАЛЬНО ВЫСОКИЙ ERR: возможна накрутка."
+            return "err_high"
         else:
-            return "✅ ХОРОШИЙ ПОКАЗАТЕЛЬ: вовлечённость в норме."
+            return "err_ok"
 
     elif subscribers < 100000:
         if err < 1.5:
-            return "⚠️ КРИТИЧЕСКИЙ РИСК: очень низкая вовлечённость."
+            return "err_critical"
         elif err < 3.0:
-            return "🟡 СРЕДНИЙ РИСК: вовлечённость ниже нормы."
+            return "err_medium"
         elif err > 25.0:
-            return "⚠️ АНОМАЛЬНО ВЫСОКИЙ ERR: возможна накрутка."
+            return "err_high"
         else:
-            return "✅ ХОРОШИЙ ПОКАЗАТЕЛЬ: вовлечённость в норме."
+            return "err_ok"
 
     else:
         if err < 1.0:
-            return "⚠️ КРИТИЧЕСКИЙ РИСК: очень низкая вовлечённость."
+            return "err_critical"
         elif err < 2.0:
-            return "🟡 СРЕДНИЙ РИСК: вовлечённость ниже нормы."
+            return "err_medium"
         elif err > 20.0:
-            return "⚠️ АНОМАЛЬНО ВЫСОКИЙ ERR: возможна накрутка."
+            return "err_high"
         else:
-            return "✅ ХОРОШИЙ ПОКАЗАТЕЛЬ: вовлечённость в норме."
+            return "err_ok"
 
 
-# --- Аудит Telegram-канала ---
+# --- Telegram channel audit ---
 async def audit_telegram(channel_username: str) -> str:
     try:
         entity = await tg_client.get_entity(channel_username)
@@ -117,7 +118,7 @@ async def audit_telegram(channel_username: str) -> str:
         subscribers = full_channel.full_chat.participants_count
 
         if not subscribers:
-            return "❌ Не удалось получить количество подписчиков."
+            return t("no_subs")
 
         posts_data = []
         views_by_hour = {}
@@ -138,55 +139,56 @@ async def audit_telegram(channel_username: str) -> str:
                         total_reactions += reaction.count
 
         if not posts_data:
-            return f"📊 Канал: @{channel_username.replace('@', '')}\n👥 Подписчиков: {subscribers:,}\n\n❌ Недостаточно данных: у постов закрыта статистика."
+            name = channel_username.replace('@', '')
+            return "\n".join([t("channel", name), t("subs", subscribers), "", t("no_stats")])
 
         avg_views = sum(posts_data) / len(posts_data)
         err = (avg_views / subscribers) * 100
 
-        # --- Реакции ---
+        # --- Reactions ---
         if posts_with_reactions > 0:
             avg_reactions = total_reactions / posts_with_reactions
             reaction_rate = (avg_reactions / avg_views) * 100 if avg_views > 0 else 0
             if reaction_rate < 0.5:
-                reaction_verdict = "⚠️ очень мало реакций — аудитория пассивна"
+                reaction_verdict = t("react_low")
             elif reaction_rate < 2:
-                reaction_verdict = "🟡 средний уровень реакций"
+                reaction_verdict = t("react_mid")
             else:
-                reaction_verdict = "✅ хорошая реакция аудитории"
+                reaction_verdict = t("react_ok")
         else:
             avg_reactions = 0
             reaction_rate = 0
-            reaction_verdict = "❓ реакции не открыты или отсутствуют"
+            reaction_verdict = t("no_reactions")
 
-        # --- Ночная активность ---
+        # --- Night activity ---
         night_share, night_verdict = analyze_night_activity(views_by_hour)
 
-        # --- Вердикт ERR (динамический) ---
+        # --- ERR verdict ---
         err_verdict = get_err_verdict(err, subscribers)
 
-        # --- Формируем отчёт ---
+        # --- Build report ---
         report = (
-            f"📊 Аудит канала: @{channel_username.replace('@', '')}\n"
-            f"👥 Подписчиков: {subscribers:,}\n"
-            f"👁 Средний охват ({posts_with_views} постов): {int(avg_views):,}\n"
-            f"📈 ERR: {err:.2f}%\n\n"
-            f"{err_verdict}\n\n"
+            t("audit", channel_username.replace('@', '')) + "\n"
+            + t("subs", subscribers) + "\n"
+            + t("avg_views", posts_with_views, int(avg_views)) + "\n"
+            + f"📈 ERR: {err:.2f}%\n\n"
+            + f"{t(err_verdict)}\n\n"
         )
 
         if night_share is not None:
-            report += f"🌙 Ночная активность: {night_share:.1f}%\n{night_verdict}\n\n"
+            report += t("night", night_share) + f"\n{night_verdict}\n\n"
 
         if posts_with_reactions > 0:
-            report += f"❤️ Средние реакции: {int(avg_reactions)} ({reaction_rate:.2f}% от охвата)\n{reaction_verdict}\n\n"
+            report += t("reactions", int(avg_reactions), reaction_rate) + f"\n{reaction_verdict}\n\n"
         else:
-            report += "❤️ Реакции: не открыты или отсутствуют\n\n"
+            report += t("no_reactions") + "\n\n"
 
-        # --- Общий вердикт ---
+        # --- Overall verdict ---
         red_flags = 0
 
-        if "АНОМАЛЬНО ВЫСОКИЙ" in err_verdict or "КРИТИЧЕСКИЙ" in err_verdict:
+        if err_verdict in ("err_high", "err_critical"):
             red_flags += 2
-        elif "СРЕДНИЙ РИСК" in err_verdict:
+        elif err_verdict == "err_medium":
             red_flags += 1
 
         if night_share is not None and night_share > 15:
@@ -200,21 +202,21 @@ async def audit_telegram(channel_username: str) -> str:
             red_flags += 1
 
         if red_flags >= 4:
-            final_verdict = "🚨 НЕ РЕКОМЕНДУЮ: канал с высокой вероятностью накручен."
+            final_verdict = t("final_bad")
         elif red_flags >= 2:
-            final_verdict = "⚠️ ОСТОРОЖНО: есть признаки накрутки. Требуется ручная проверка."
+            final_verdict = t("final_warn")
         else:
-            final_verdict = "✅ Канал выглядит живым."
+            final_verdict = t("final_ok")
 
-        report += f"📋 ИТОГ: {final_verdict}"
+        report += t("total", final_verdict)
 
         return report
 
     except Exception as e:
-        return f"❌ Ошибка при анализе: {str(e)[:150]}"
+        return t("error", str(e)[:150])
 
 
-# --- Анализ YouTube-канала ---
+# --- YouTube channel analysis ---
 async def audit_youtube(channel_input: str) -> str:
     try:
         channel_id = None
@@ -239,62 +241,52 @@ async def audit_youtube(channel_input: str) -> str:
                         channel_id = data['items'][0]['id']
 
         if not channel_id:
-            return "❌ Не удалось найти YouTube-канал. Укажите ID (UC...), ссылку или @handle."
+            return t("yt_not_found")
 
         url = f"https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&id={channel_id}&key={YOUTUBE_API_KEY}"
         async with aiohttp.ClientSession() as session:
             async with session.get(url) as resp:
                 data = await resp.json()
                 if not data.get('items'):
-                    return "❌ Канал не найден."
+                    return t("yt_not_found")
                 item = data['items'][0]
                 title = item['snippet']['title']
                 subs = int(item['statistics'].get('subscriberCount', 0))
                 views = int(item['statistics'].get('viewCount', 0))
                 videos = int(item['statistics'].get('videoCount', 0))
 
-                # Средние просмотры на видео
+                # Average views per video
                 avg_views_per_video = views / videos if videos > 0 else 0
 
-                # Возраст канала
+                # Channel age
                 published_at = item['snippet']['publishedAt']
                 pub_date = datetime.fromisoformat(published_at.replace('Z', '+00:00'))
                 now = datetime.now(timezone.utc)
                 age_days = (now - pub_date).days
                 age_years = age_days / 365.25
 
-                # Оценка «здоровья» канала
+                # Channel health
                 if videos > 0 and avg_views_per_video < 100 and subs > 10000:
-                    health = "🟡 Подозрительно: много подписчиков, но мало просмотров на видео."
+                    health = t("yt_low")
                 elif videos > 0 and avg_views_per_video > subs * 0.5:
-                    health = "✅ Высокая вовлечённость: просмотры на видео сопоставимы с числом подписчиков."
+                    health = t("yt_high")
                 else:
-                    health = "✅ Показатели в пределах нормы."
+                    health = t("yt_ok")
 
-        return (
-            f"📺 YouTube-канал: {title}\n"
-            f"👥 Подписчиков: {subs:,}\n"
-            f"👁 Всего просмотров: {views:,}\n"
-            f"🎬 Видео: {videos:,}\n"
-            f"📊 Средние просмотры на видео: {int(avg_views_per_video):,}\n"
-            f"📅 Возраст канала: {age_years:.1f} лет ({age_days:,} дней)\n\n"
-            f"{health}"
-        )
+        report = t("yt_report", title, subs, views, videos,
+                   int(avg_views_per_video), age_years, age_days)
+        return f"{report}\n\n{health}"
 
     except Exception as e:
-        return f"❌ Ошибка YouTube: {str(e)[:100]}"
+        return t("error", type(e).__name__)
 
 
-# --- Анализ Instagram ---
+# --- Instagram analysis ---
 async def audit_instagram(username: str) -> str:
-    return (
-        f"📸 Instagram: @{username}\n\n"
-        "⚠️ Анализ Instagram временно недоступен.\n"
-        "Для работы нужен платный API (Apify или Bright Data)."
-    )
+    return t("insta", username)
 
 
-# --- Универсальный анализатор ---
+# --- Link router ---
 async def analyze_link(text: str) -> str:
     text_lower = text.lower()
 
@@ -305,13 +297,9 @@ async def analyze_link(text: str) -> str:
         username = text.split('instagram.com/')[-1].split('/')[0].replace('@', '')
         return await audit_instagram(username)
 
-    # Проверка на приватную ссылку
+    # Private link check
     if 't.me/+' in text_lower or 't.me/joinchat/' in text_lower:
-        return (
-            "❌ Приватные каналы не поддерживаются.\n\n"
-            "Бот анализирует только публичные каналы с @username.\n"
-            "Найдите публичную ссылку вида t.me/username."
-        )
+        return t("private")
 
     if text.startswith('@') or 't.me/' in text_lower:
         if 't.me/' in text_lower:
@@ -320,50 +308,45 @@ async def analyze_link(text: str) -> str:
             username = text.replace('@', '')
         return await audit_telegram(username)
 
-    return "❌ Не удалось распознать ссылку. Поддерживаются: Telegram, YouTube, Instagram."
+    return t("unknown")
 
 
-# --- Хендлеры ---
+# --- Handlers ---
 @dp.message(Command("start"))
 async def cmd_start(message: types.Message):
-    await message.answer(
-        "👋 Привет! Я Audit Bot.\n\n"
-        "Отправь ссылку, и я проанализирую:\n"
-        "• Telegram-канал (@username или t.me/...)\n"
-        "• YouTube-канал (youtube.com/@... или ID UC...)\n"
-        "• Instagram (instagram.com/...)\n\n"
-        "⚠️ Telegram — полный анализ. YouTube — базовые метрики. Instagram — заглушка."
-    )
+    set_lang(message.from_user.language_code if message.from_user else None)
+    await message.answer(t("start"))
 
 
 @dp.message()
 async def handle_link(message: types.Message):
+    set_lang(message.from_user.language_code if message.from_user else None)
     text = (message.text or "").strip()
-    await message.answer("⏳ Анализирую...")
+    await message.answer(t("wait"))
     try:
         report = await analyze_link(text)
         await message.answer(report)
     except Exception as e:
-        await message.answer(f"❌ Ошибка: {str(e)[:100]}")
+        await message.answer(t("error", str(e)[:100]))
 
 
-# --- Запуск ---
+# --- Startup ---
 async def main():
-    print("Запуск бота...")
+    print("Starting bot...")
     await tg_client.connect()
 
     if not await tg_client.is_user_authorized():
-        print("Требуется авторизация...")
+        print("Login required...")
         qr_login = await tg_client.qr_login()
-        print(f"Ссылка для QR-кода: {qr_login.url}")
+        print(f"QR login link: {qr_login.url}")
         try:
             await qr_login.wait(timeout=120)
         except asyncio.TimeoutError:
-            print("Время ожидания истекло.")
+            print("Login timed out.")
             return
-        print("Авторизация успешна!")
+        print("Login successful!")
 
-    print("Telethon авторизован.")
+    print("Telethon authorised.")
     await dp.start_polling(bot)
 
 
